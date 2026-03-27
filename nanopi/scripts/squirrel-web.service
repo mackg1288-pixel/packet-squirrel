@@ -1,0 +1,11 @@
+[Unit]
+Description=Packet Squirrel Web Dashboard
+After=squirrel-bridge.service
+
+[Service]
+ExecStart=/usr/bin/python3 /root/squirrel/app.py
+WorkingDirectory=/root/squirrel
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

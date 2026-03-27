@@ -1,0 +1,11 @@
+[Unit]
+Description=Packet Squirrel Network Bridge
+After=network.target
+
+[Service]
+ExecStart=/root/scripts/start_bridge.sh
+Type=oneshot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🐿️ Packet Squirrel</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #0d1117; color: #c9d1d9; font-family: 'Courier New', monospace; }
+    header { background: #161b22; border-bottom: 1px solid #30363d; padding: 12px 20px; display: flex; align-items: center; gap: 12px; }
+    header h1 { font-size: 1.1rem; color: #58a6ff; }
+    #status-dot { width: 10px; height: 10px; border-radius: 50%; background: #3fb950; margin-left: auto; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; padding: 16px; }
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; }
+    .card h2 { font-size: 0.85rem; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+
+    .btn { padding: 6px 14px; border: none; border-radius: 4px; cursor: pointer; font-family: monospace; font-size: 0.8rem; margin: 3px; }
+    .btn-green  { background: #238636; color: #fff; }
+    .btn-red    { background: #da3633; color: #fff; }
+    .btn-blue   { background: #1f6feb; color: #fff; }
+    .btn-yellow { background: #9e6a03; color: #fff; }
+    .btn:hover  { opacity: 0.85; }
+
+    input[type=text], input[type=number] {
+      background: #0d1117; border: 1px solid #30363d; color: #c9d1d9;
+      padding: 5px 8px; border-radius: 4px; font-family: monospace;
+      font-size: 0.8rem; width: 140px; margin: 3px;
+    }
+
+    .log { background: #0d1117; border: 1px solid #21262d; border-radius: 4px;
+           height: 200px; overflow-y: auto; padding: 8px; font-size: 0.75rem; margin-top: 10px; }
+    .log-entry { padding: 2px 0; border-bottom: 1px solid #161b22; }
+    .log-entry .ts  { color: #6e7681; margin-right: 6px; }
+    .log-entry .mac { color: #58a6ff; }
+    .log-entry .ssid { color: #3fb950; }
+    .log-entry .rssi { color: #d29922; }
+
+    .stat { display: inline-block; background: #0d1117; border: 1px solid #30363d;
+            border-radius: 4px; padding: 4px 10px; margin: 3px; font-size: 0.8rem; }
+    .stat span { color: #58a6ff; font-weight: bold; }
+    label { font-size: 0.8rem; color: #8b949e; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>🐿️</div>
+  <h1>Packet Squirrel // Control Panel</h1>
+  <div class="stat">Probes: <span id="cnt-probes">0</span></div>
+  <div class="stat">Frames: <span id="cnt-frames">0</span></div>
+  <div class="stat">BLE: <span id="cnt-ble">0</span></div>
+  <div id="status-dot" title="ESP32 connected"></div>
+</header>
+
+<div class="grid">
+
+  <!-- Probe Tracker -->
+  <div class="card">
+    <h2>📡 Probe Request Tracker</h2>
+    <button class="btn btn-green" onclick="api('/api/probe_track/start','POST')">Start</button>
+    <button class="btn btn-red"   onclick="api('/api/probe_track/stop','POST')">Stop</button>
+    <div class="log" id="log-probes"></div>
+  </div>
+
+  <!-- WiFi Sniffer -->
+  <div class="card">
+    <h2>📶 WiFi Frame Sniffer</h2>
+    <label>Ch:</label>
+    <input type="number" id="sniff-ch" value="1" min="1" max="13" style="width:60px">
+    <label>Hop:</label>
+    <input type="checkbox" id="sniff-hop">
+    <br>
+    <button class="btn btn-green" onclick="startSniff()">Start</button>
+    <button class="btn btn-red"   onclick="api('/api/wifi_sniff/stop','POST')">Stop</button>
+    <div class="log" id="log-frames"></div>
+  </div>
+
+  <!-- Evil Twin -->
+  <div class="card">
+    <h2>👿 Evil Twin AP</h2>
+    <label>SSID:</label>
+    <input type="text" id="et-ssid" value="FreeWiFi">
+    <label>Ch:</label>
+    <input type="number" id="et-ch" value="1" min="1" max="13" style="width:60px">
+    <br>
+    <button class="btn btn-yellow" onclick="startEvilTwin()">Launch AP</button>
+    <button class="btn btn-red"    onclick="api('/api/evil_twin/stop','POST')">Stop</button>
+    <div class="log" id="log-et"></div>
+  </div>
+
+  <!-- BLE Scanner -->
+  <div class="card">
+    <h2>🔵 BLE Scanner</h2>
+    <label>Duration (s):</label>
+    <input type="number" id="ble-dur" value="10" min="5" max="60" style="width:60px">
+    <br>
+    <button class="btn btn-blue" onclick="startBLE()">Scan</button>
+    <div class="log" id="log-ble"></div>
+  </div>
+
+  <!-- PCAP Capture -->
+  <div class="card">
+    <h2>💾 PCAP Capture (br0)</h2>
+    <button class="btn btn-green" onclick="api('/api/capture/start','POST')">Start Capture</button>
+    <button class="btn btn-red"   onclick="api('/api/capture/stop','POST')">Stop</button>
+    <div class="log" id="log-captures"></div>
+  </div>
+
+  <!-- Kill Switch -->
+  <div class="card">
+    <h2>🛑 Kill Switch</h2>
+    <p style="font-size:0.8rem;color:#8b949e;margin-bottom:10px">Stop all modules immediately</p>
+    <button class="btn btn-red" style="width:100%;padding:10px" onclick="api('/api/stop_all','POST')">STOP ALL</button>
+  </div>
+
+</div>
+
+<script>
+async function api(endpoint, method='GET', body=null) {
+  const opts = { method, headers: {'Content-Type':'application/json'} };
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch(endpoint, opts);
+  return r.json();
+}
+
+function startSniff() {
+  const ch  = parseInt(document.getElementById('sniff-ch').value);
+  const hop = document.getElementById('sniff-hop').checked;
+  api('/api/wifi_sniff/start', 'POST', {channel: ch, hop});
+}
+
+function startEvilTwin() {
+  const ssid    = document.getElementById('et-ssid').value;
+  const channel = parseInt(document.getElementById('et-ch').value);
+  api('/api/evil_twin/start', 'POST', {ssid, channel});
+  addLog('log-et', `AP "${ssid}" launched on ch${channel}`);
+}
+
+function startBLE() {
+  const duration = parseInt(document.getElementById('ble-dur').value);
+  api('/api/ble_scan/start', 'POST', {duration});
+  addLog('log-ble', `Scanning for ${duration}s...`);
+}
+
+function addLog(logId, text, cls='') {
+  const log = document.getElementById(logId);
+  const div = document.createElement('div');
+  div.className = 'log-entry';
+  div.innerHTML = `<span class="ts">${new Date().toLocaleTimeString()}</span>${text}`;
+  log.prepend(div);
+  if (log.children.length > 100) log.removeChild(log.lastChild);
+}
+
+function fmtProbe(p) {
+  return `<span class="mac">${p.mac}</span> → <span class="ssid">${p.ssid}</span> <span class="rssi">${p.rssi}dBm</span>`;
+}
+
+function fmtFrame(f) {
+  return `<span class="mac">${f.src || '??'}</span> ch${f.channel} <span class="rssi">${f.rssi}dBm</span> ${f.len}B`;
+}
+
+function fmtBLE(b) {
+  return `<span class="mac">${b.mac}</span> ${b.name || 'unknown'} <span class="rssi">${b.rssi}dBm</span>`;
+}
+
+let lastProbeCount = 0, lastFrameCount = 0, lastBLECount = 0;
+
+async function poll() {
+  try {
+    const [probes, frames, ble, status] = await Promise.all([
+      api('/api/probes'), api('/api/frames'), api('/api/ble'), api('/api/status')
+    ]);
+
+    document.getElementById('cnt-probes').textContent = probes.length;
+    document.getElementById('cnt-frames').textContent = frames.length;
+    document.getElementById('cnt-ble').textContent    = ble.length;
+
+    // Only log new entries
+    probes.slice(0, probes.length - lastProbeCount).forEach(p => addLog('log-probes', fmtProbe(p)));
+    frames.slice(0, frames.length - lastFrameCount).forEach(f => addLog('log-frames', fmtFrame(f)));
+    ble.slice(0, ble.length - lastBLECount).forEach(b => addLog('log-ble', fmtBLE(b)));
+
+    lastProbeCount = probes.length;
+    lastFrameCount = frames.length;
+    lastBLECount   = ble.length;
+
+    // Update capture log
+    if (status.capture && status.capture.running) {
+      document.getElementById('log-captures').innerHTML =
+        `<div class="log-entry"><span class="ts">live</span>Capturing → ${status.capture.file} (${status.capture.size_mb}MB)</div>`;
+    }
+
+  } catch(e) {
+    document.getElementById('status-dot').style.background = '#da3633';
+  }
+}
+
+setInterval(poll, 2000);
+poll();
+</script>
+</body>
+</html>
